@@ -3,9 +3,10 @@ import type { PublicCheckoutOrder } from '@/lib/platform-checkout/server';
 import { getToshiCreditOffer } from '../../lib/platform-checkout/toshi-credit.mjs';
 import { checkoutArtwork } from '../../lib/platform-checkout/artwork.mjs';
 import { TOSHI_LICENSE } from '../../lib/platform-checkout/toshi-license.mjs';
+import { CheckoutBillingForm } from './CheckoutBillingForm';
 import { CheckoutProductVisual } from './CheckoutProductVisual';
 
-interface CheckoutViewProps { order: PublicCheckoutOrder; attemptId?: string; result?: boolean; expired?: boolean }
+interface CheckoutViewProps { order: PublicCheckoutOrder; attemptId?: string; result?: boolean; expired?: boolean; billingError?: string }
 const money = (cents: number) => new Intl.NumberFormat('tr-TR', { style: 'currency', currency: 'TRY' }).format(cents / 100);
 const fieldClass = 'block min-w-0 rounded-lg border border-[#dedfdf] bg-white px-3 py-2.5 text-[11px] font-medium leading-4 text-[#65686a] transition focus-within:border-[#bc5b1d] focus-within:ring-2 focus-within:ring-[#fe6100]/15';
 const inputClass = 'mt-1 block w-full min-w-0 bg-transparent text-base font-normal leading-6 text-[#25272a] outline-none placeholder:text-[#919497] sm:text-sm';
@@ -71,12 +72,12 @@ function OrderSummary({ order, term }: { order: PublicCheckoutOrder; term: strin
 
 function BillingForm({ order, attemptId }: { order: PublicCheckoutOrder; attemptId: string }) {
   const isLicense = order.kind === TOSHI_LICENSE.kind;
-  return <form action={`/checkout/saas/${order.id}/pay`} method="post" className="mt-6">
+  return <CheckoutBillingForm action={`/checkout/saas/${order.id}/pay`}>
     <input type="hidden" name="attemptId" value={attemptId} />
     <fieldset><legend className="mb-3 text-xs font-medium text-[#4d5154]">İletişim bilgileri</legend>
       <div className="grid gap-3 sm:grid-cols-2">
         <label className={fieldClass}>E-posta<input className={inputClass} type="email" name="email" autoComplete="email" placeholder="ornek@domain.com" maxLength={254} required /></label>
-        <label className={fieldClass}>Telefon<input className={inputClass} type="tel" name="gsmNumber" autoComplete="tel" placeholder="+905321234567" pattern="\+[1-9][0-9]{7,14}" maxLength={16} required /></label>
+        <label className={fieldClass}>Telefon<input className={inputClass} type="tel" name="gsmNumber" autoComplete="tel" placeholder="0532 123 45 67" maxLength={32} required /></label>
       </div>
     </fieldset>
     <fieldset className="mt-5"><legend className="mb-3 text-xs font-medium text-[#4d5154]">Fatura bilgileri</legend>
@@ -101,7 +102,7 @@ function BillingForm({ order, attemptId }: { order: PublicCheckoutOrder; attempt
     <label className="mt-4 flex min-h-11 cursor-pointer items-start gap-2.5 py-1 text-[11px] leading-5 text-[#6b7073]"><input className="mt-0.5 h-4 w-4 shrink-0 accent-[#b65310] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#c64e00]" type="checkbox" name="terms" value="accepted" required /><span><a href="/tr/gizlilik" target="_blank" rel="noopener noreferrer" className="underline underline-offset-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#c64e00]">Gizlilik politikasını</a> okudum ve <a href="/tr/kullanim-kosullari" target="_blank" rel="noopener noreferrer" className="underline underline-offset-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#c64e00]">kullanım koşullarını</a> kabul ediyorum.</span></label>
     <button type="submit" className={`${buttonClass} mt-3 w-full`}><LockKeyhole size={15} className="shrink-0 text-[#ffa568]" aria-hidden="true" />{isLicense ? 'iyzico ile ödemeye devam et' : 'iyzico ile ' + money(order.totalCents) + ' öde'}</button>
     <p className="mt-3 text-center text-[11px] leading-5 text-[#666c70]">Ödeme iyzico güvencesiyle alınır.</p>
-  </form>;
+  </CheckoutBillingForm>;
 }
 
 export function CheckoutFooter() {
@@ -112,7 +113,7 @@ export function CheckoutFooter() {
   </footer>;
 }
 
-export function CheckoutView({ order, attemptId, result = false, expired = false }: CheckoutViewProps) {
+export function CheckoutView({ order, attemptId, result = false, expired = false, billingError }: CheckoutViewProps) {
   const isCredit = order.kind === 'toshi_credit';
   const isLicense = order.kind === TOSHI_LICENSE.kind;
   const credits = isCredit ? getToshiCreditOffer(order.offerId)?.credits : undefined;
@@ -129,8 +130,9 @@ export function CheckoutView({ order, attemptId, result = false, expired = false
       </div>
       <section className="min-w-0 px-5 py-7 sm:px-9 sm:py-9 lg:px-10 lg:py-11" aria-labelledby={showForm ? 'billing-heading' : 'payment-status'}>
         {showForm ? <>
-          <h1 id="billing-heading" className="max-w-xl text-2xl font-medium leading-tight tracking-[-0.03em] sm:text-[28px]">Satın almayı tamamla</h1>
+          <h1 id="billing-heading" tabIndex={-1} className="max-w-xl text-2xl font-medium leading-tight tracking-[-0.03em] sm:text-[28px]">Satın almayı tamamla</h1>
           <p className="mt-2 text-xs leading-6 text-[#666c70]">{isLicense ? 'İletişim ve fatura bilgilerinizi girin. Ödemenizi iyzico üzerinden tamamlayabilirsiniz.' : isCredit ? 'Toshi kredileriniz ödeme doğrulandığında mağazanızın bakiyesine otomatik eklenir.' : 'Paket ve araçlarınız ödeme onaylandığında mağazanıza otomatik tanımlanır.'}</p>
+          {billingError ? <p className="mt-4 rounded-lg border border-[#ebd8c8] bg-[#fff8f0] p-3 text-xs leading-6 text-[#88461c]" role="alert">{billingError}</p> : null}
           {order.state === 'failed' ? <p className="mt-4 rounded-lg border border-[#ebd8c8] bg-[#fff8f0] p-3 text-xs leading-6 text-[#88461c]" role="status">Önceki ödeme tamamlanamadı. Bilgilerinizi kontrol ederek yeniden deneyebilirsiniz.</p> : null}
           <BillingForm order={order} attemptId={attemptId!} />
         </> : <div role="status">

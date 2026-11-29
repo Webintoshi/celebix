@@ -128,11 +128,51 @@ test('pay derives buyer identity and trusted IP and redirects only to the verifi
  assert.equal(response.status,303);assert.equal(response.headers.get('location'),'https://sandbox-cpp.iyzipay.com/?token=provider-token-123456789012345678901234');
  assert.equal(payload.orderId,id);assert.equal(payload.sessionDigest,hash(session));assert.equal(payload.attemptId,attemptId);assert.equal(payload.buyer.id,id);assert.equal(payload.ip,'203.0.113.11');assert.equal(payload.buyer.identityNumber,'10000000146');assert.equal(payload.buyer.terms,undefined);
 });
-test('pay rejects missing consent/session/IP, forged context and hostile Origin before any start',async()=>{
+test('mobile buyer autofill and commonly formatted phone numbers reach the same payment attempt',async()=>{
+ const session=server.deriveCheckoutSession(key,id,handoff),headers={cookie:`__Secure-celebix_platform_checkout=${session}`,'cf-connecting-ip':'2001:db8::11'};
+ const submitted={...buyerFields,name:'  Ayşe ',surname:' Yılmaz ',registrationAddress:' Örnek Mahallesi No: 10 ',city:' Ordu ',zipCode:' 52000 '};
+ const calls=[];
+ const pay=handlers({start:async input=>{calls.push(input);return{status:'ready',paymentUrl:'https://sandbox-cpp.iyzipay.com/?token=provider-token-123456789012345678901234'};}}).pay;
+ for(const gsmNumber of ['+90 (532) 123 45 67','0532 123 45 67','532 123 45 67','0090 532 123 45 67']){
+  const response=await pay(request(`/checkout/saas/${id}/pay`,{...submitted,gsmNumber},{headers}),id);
+  assert.equal(response.status,303);
+  assert.equal(new URL(response.headers.get('location')).hostname,'sandbox-cpp.iyzipay.com');
+ }
+ assert.equal(calls.length,4);
+ for(const {buyer,ip,attemptId:actualAttempt} of calls){
+  assert.equal(actualAttempt,attemptId);
+  assert.equal(ip,'2001:db8::11');
+  assert.deepEqual(buyer,{id,name:'Ayşe',surname:'Yılmaz',identityNumber:buyerFields.identityNumber,email:buyerFields.email,gsmNumber:'+905321234567',registrationAddress:buyerFields.registrationAddress,city:'Ordu',country:'Türkiye',zipCode:'52000'});
+ }
+});
+test('invalid buyer fields return to the same checkout with only a safe field code',async()=>{
  let calls=0;const pay=handlers({start:async()=>{calls++;throw Error();}}).pay;
  const session=server.deriveCheckoutSession(key,id,handoff),headers={cookie:`__Secure-celebix_platform_checkout=${session}`,'x-real-ip':'203.0.113.11'};
- const invalid=[{fields:{...buyerFields,terms:''},headers},{fields:{...buyerFields,storeId:otherId},headers},{fields:{...buyerFields,identityNumber:'11111111111'},headers},{fields:buyerFields,headers:{...headers,origin:'https://evil.test'}},{fields:buyerFields,headers:{...headers,'x-real-ip':'bad'}},{fields:buyerFields,headers:{...headers,cookie:''}}];
- for(const input of invalid)assert.ok((await pay(request(`/checkout/saas/${id}/pay`,input.fields,{headers:input.headers}),id)).status>=400);assert.equal(calls,0);
+ const invalid=[
+  [{...buyerFields,terms:''},'terms'],
+  [{...buyerFields,storeId:otherId},'form'],
+  [{...buyerFields,identityNumber:'11111111111'},'identity'],
+  [{...buyerFields,gsmNumber:'+90 123abc'},'phone'],
+  [{...buyerFields,email:'ayse@example'},'contact'],
+  [{...buyerFields,city:'   '},'billing'],
+ ];
+ for(const [fields,code] of invalid){
+  const response=await pay(request(`/checkout/saas/${id}/pay`,fields,{headers}),id);
+  assert.equal(response.status,303);
+  assert.equal(response.headers.get('location'),`https://celebix.net/checkout/saas/${id}?error=${code}#billing-heading`);
+  assert.equal(response.headers.get('cache-control'),'private, no-store, max-age=0');
+  assert.equal(await response.text(),'');
+ }
+ assert.equal(calls,0);
+});
+test('pay rejects missing session or IP and hostile or opaque Origin before any start',async()=>{
+ let calls=0;const pay=handlers({start:async()=>{calls++;throw Error();}}).pay;
+ const session=server.deriveCheckoutSession(key,id,handoff),headers={cookie:`__Secure-celebix_platform_checkout=${session}`,'x-real-ip':'203.0.113.11'};
+ for(const changes of [{origin:'https://evil.test'},{origin:'null'},{'x-real-ip':'bad'},{cookie:''}]){
+  const response=await pay(request(`/checkout/saas/${id}/pay`,buyerFields,{headers:{...headers,...changes}}),id);
+  assert.equal(response.status,400);
+ }
+ assert.equal(calls,0);
 });
 test('buyer names match the gateway 64-character limit before a payment can start',()=>{
  const accepted=server.parseBuyerForm({...buyerFields,name:'A'.repeat(64),surname:'B'.repeat(64)},id);

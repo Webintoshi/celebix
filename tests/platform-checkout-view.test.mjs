@@ -14,11 +14,19 @@ function render(props,exportName='CheckoutView'){
  const load=path=>{
   const output=ts.transpileModule(readFileSync(path,'utf8'),{compilerOptions:{jsx:ts.JsxEmit.ReactJSX,module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;
   const localRequire=createRequire(path),compiled={exports:{}};
-  new Function('require','module','exports',output)(name=>name==='./CheckoutProductVisual'?load(new URL('./CheckoutProductVisual.tsx',path)):localRequire(name),compiled,compiled.exports);
+  new Function('require','module','exports',output)(name=>['./CheckoutProductVisual','./CheckoutBillingForm'].includes(name)?load(new URL(name+'.tsx',path)):localRequire(name),compiled,compiled.exports);
   return compiled.exports;
  };
  return renderToStaticMarkup(React.createElement(load(new URL('../components/platform-checkout/CheckoutView.tsx',import.meta.url))[exportName],props));
 }
+test('billing errors stay on the checkout screen and the phone field accepts mobile formatting',()=>{
+ const html=render({order,attemptId,billingError:'E-posta adresinizi kontrol edin.'});
+ assert.match(html,/<p[^>]*role="alert"[^>]*>E-posta adresinizi kontrol edin\.<\/p>/);
+ const phone=html.match(/<input[^>]*name="gsmNumber"[^>]*>/)?.[0];
+ assert.ok(phone?.includes('type="tel"'));
+ assert.ok(phone?.includes('autoComplete="tel"'));
+ assert.ok(!phone?.includes('pattern='));
+});
 test('premium checkout keeps one split shell with product summary before the compact billing form',()=>{
  const html=render({order,attemptId});
  assert.match(html,/<main(?=[^>]*data-checkout-shell="")[^>]*>/);
@@ -54,7 +62,7 @@ test('billing restyling preserves native validation and all required identity fi
  const input=(name)=>{const tag=form.match(new RegExp(`<input(?=[^>]*name="${name}")[^>]*>`))?.[0];assert.ok(tag,`${name} is present`);return tag;};
  for(const name of ['email','gsmNumber','name','surname','identityNumber','registrationAddress','city','country','terms'])assert.ok(input(name).includes('required=""'),`${name} remains required`);
  assert.ok(!input('zipCode').includes('required='));assert.ok(!input('terms').includes('checked='));
- assert.ok(input('email').includes('type="email"'));assert.ok(input('gsmNumber').includes('type="tel"'));assert.ok(input('gsmNumber').includes('pattern="\\+[1-9][0-9]{7,14}"'));
+ assert.ok(input('email').includes('type="email"'));assert.ok(input('gsmNumber').includes('type="tel"'));
  assert.ok(input('identityNumber').includes('pattern="[1-9][0-9]{10}"'));assert.ok(input('identityNumber').includes('minLength="11"'));assert.ok(input('identityNumber').includes('maxLength="11"'));assert.ok(input('identityNumber').includes('aria-describedby="identity-help"'));
  assert.ok(form.includes('id="identity-help"'));assert.ok(input('country').includes('value="Türkiye"'));
  assert.equal((form.match(/type="hidden"/g)||[]).length,1);assert.equal((form.match(/type="submit"/g)||[]).length,1);

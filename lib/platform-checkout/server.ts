@@ -3,6 +3,7 @@ import { createHash, createHmac } from 'node:crypto';
 import { isIP } from 'node:net';
 import { getToshiCreditOffer } from './toshi-credit.mjs';
 import { TOSHI_LICENSE } from './toshi-license.mjs';
+import { normalizeBuyerPhone, validBuyerIdentity } from './buyer-fields.mjs';
 
 const SITE_ORIGIN = 'https://celebix.net';
 // Next may expose its bind address (or its adapter's fallback host) in Request.url.
@@ -214,18 +215,43 @@ export function trustedClientIp(headers: Headers): string {
   const ip = headers.get('cf-connecting-ip') ?? headers.get('x-real-ip');
   if (!ip || !isIP(ip)) invalid(); return ip;
 }
-function validIdentityNumber(value: string): boolean {
-  if (!/^[1-9]\d{10}$/.test(value)) return false;
-  const n = Array.from(value).map(Number);
-  return (((n[0] + n[2] + n[4] + n[6] + n[8]) * 7 - (n[1] + n[3] + n[5] + n[7])) % 10 + 10) % 10 === n[9] && n.slice(0, 10).reduce((sum, digit) => sum + digit, 0) % 10 === n[10];
+type BuyerErrorCode = 'contact' | 'phone' | 'identity' | 'billing' | 'terms';
+
+class BuyerFieldError extends Error {
+  readonly field: BuyerErrorCode;
+  constructor(field: BuyerErrorCode) {
+    super('checkout_buyer_invalid');
+    this.field = field;
+  }
 }
+
+function buyerText(value: unknown, max: number, field: BuyerErrorCode): string {
+  const normalized = typeof value === 'string' ? value.trim() : value;
+  try { return text(normalized, max); } catch { throw new BuyerFieldError(field); }
+}
+
 export function parseBuyerForm(fields: Record<string, string>, orderId: string): { attemptId: string; buyer: CheckoutBuyer } {
   const row = record(fields, ['attemptId', 'name', 'surname', 'identityNumber', 'email', 'gsmNumber', 'registrationAddress', 'city', 'country', 'terms'], ['zipCode']);
-  if (row.terms !== 'accepted') invalid();
-  const identityNumber = text(row.identityNumber, 11), email = text(row.email, 254), gsmNumber = text(row.gsmNumber, 16);
-  if (!validIdentityNumber(identityNumber) || !/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(email) || !/^\+[1-9]\d{7,14}$/.test(gsmNumber)) invalid();
-  const zipCode = row.zipCode ? text(row.zipCode, 20) : undefined;
-  return { attemptId: uuid(row.attemptId), buyer: { id: uuid(orderId), name: text(row.name, 64), surname: text(row.surname, 64), identityNumber, email, gsmNumber, registrationAddress: text(row.registrationAddress, 500), city: text(row.city, 100), country: text(row.country, 100), ...(zipCode ? { zipCode } : {}) } };
+  if (row.terms !== 'accepted') throw new BuyerFieldError('terms');
+  const email = buyerText(row.email, 254, 'contact');
+  if (!/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(email)) throw new BuyerFieldError('contact');
+  const gsmNumber = normalizeBuyerPhone(buyerText(row.gsmNumber, 32, 'phone'));
+  if (!gsmNumber) throw new BuyerFieldError('phone');
+  const identityNumber = buyerText(row.identityNumber, 11, 'identity');
+  if (!validBuyerIdentity(identityNumber)) throw new BuyerFieldError('identity');
+  const zipCode = typeof row.zipCode === 'string' && !row.zipCode.trim() ? undefined : row.zipCode;
+  return {
+    attemptId: uuid(row.attemptId),
+    buyer: {
+      id: uuid(orderId), email, gsmNumber, identityNumber,
+      name: buyerText(row.name, 64, 'billing'),
+      surname: buyerText(row.surname, 64, 'billing'),
+      registrationAddress: buyerText(row.registrationAddress, 500, 'billing'),
+      city: buyerText(row.city, 100, 'billing'),
+      country: buyerText(row.country, 100, 'billing'),
+      ...(zipCode !== undefined ? { zipCode: buyerText(zipCode, 20, 'billing') } : {}),
+    },
+  };
 }
 export async function formFields(request: Request, maxBytes: number): Promise<Record<string, string>> {
   const declared = request.headers.get('content-length');
@@ -315,16 +341,22 @@ export function createCheckoutHttpHandlers(deps: { bridge: CommerceBridge; bridg
       } catch { return failure(503); }
     },
     async pay(request: Request, orderId: string): Promise<Response> {
-      let input: StartInput;
+      let session: string, ip: string;
       try {
         uuid(orderId); validRequest(request, `/checkout/saas/${orderId}/pay`);
         if (request.headers.get('origin') !== SITE_ORIGIN) invalid();
-        const session = readCheckoutSession(request.headers.get('cookie'));
-        const buyer = parseBuyerForm(await formFields(request, 16384), orderId);
-        input = { orderId, sessionDigest: digest(session), ...buyer, ip: trustedClientIp(request.headers) };
+        session = readCheckoutSession(request.headers.get('cookie'));
+        ip = trustedClientIp(request.headers);
       } catch { return failure(); }
+      let selected: ReturnType<typeof parseBuyerForm>;
       try {
-        const result = await deps.bridge.start(input);
+        selected = parseBuyerForm(await formFields(request, 16384), orderId);
+      } catch (error) {
+        const field = error instanceof BuyerFieldError ? error.field : 'form';
+        return redirectTo(`/checkout/saas/${orderId}?error=${field}#billing-heading`);
+      }
+      try {
+        const result = await deps.bridge.start({ orderId, sessionDigest: digest(session), ...selected, ip });
         if (result.status === 'ready') return new Response(null, { status: 303, headers: { ...PRIVATE_HEADERS, location: verifiedIyzicoUrl(result.paymentUrl) } });
       } catch { /* An uncertain initialize must never be replayed here. Read this exact order. */ }
       return redirectTo(`/checkout/saas/${orderId}/result`);
