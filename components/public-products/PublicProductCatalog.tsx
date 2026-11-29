@@ -4,6 +4,7 @@ import { useState, type ReactNode } from 'react';
 import { ArrowUpRight, Check } from 'lucide-react';
 import catalog from './catalog.snapshot.json';
 import { englishPlanNames } from './schema.mjs';
+import { TOSHI_LICENSE } from '../../lib/platform-checkout/toshi-license.mjs';
 
 const PANEL_LOGIN = 'https://panel.saas-staging.celebix.net/login';
 const REGISTER = 'https://kayit.celebix.net/';
@@ -23,7 +24,7 @@ const BODY = 'flex flex-1 flex-col gap-4 px-3 pb-3 pt-4';
 const LINK = 'inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-md border border-[#2b2b2b] bg-[#2b2b2b] px-4 py-3 text-sm font-medium text-white transition-colors hover:bg-[#414141] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#2b2b2b]';
 const copy = {
   tr: {
-    language: 'tr-TR', catalog: 'Paketler ve fiyatlar', intro: 'Mağaza paketleri ve Toshi kredileri. Fiyatlara KDV dahildir.', groups: 'Ürün grupları',
+    language: 'tr-TR', catalog: 'Paketler ve fiyatlar', intro: 'Mağaza paketleri, Toshi kredileri ve web sitesi lisansı. Fiyatlara KDV dahildir.', groups: 'Ürün grupları',
     plans: 'Mağaza paketleri', credits: 'Toshi kredi paketleri', payment: 'Satın alımlar iyzico ile tamamlanır.',
     terms: 'Aylık veya yıllık peşin ödeme. Otomatik yenileme yok.', termGroup: 'Paket ödeme dönemi', monthly: 'Aylık', annual: 'Yıllık', month: 'ay', year: 'yıl',
     annualAdvantage: 'Yıllık ödemede 2 ay avantaj',
@@ -33,6 +34,8 @@ const copy = {
     domain: 'Özel alan adı bağlama', subdomain: 'Celebix mağaza adresi', creditName: (n: string) => `${n} Toshi kredisi`,
     creditsIntro: 'Ürün metinleri, SEO ve görsel alt metinleri için kredi yükleyin. Krediler ayrıca satın alınır ve Toshi kullanımını destekleyen mağaza planlarında kullanılır.',
     creditBalance: 'Mağazanızın Toshi bakiyesine eklenir.', oneTime: 'Tek seferlik satın alma',
+    licenseGroup: 'Toshi lisansı', license: TOSHI_LICENSE.title, licenseDescription: 'Toshi’yi üçüncü taraf web sitelerinde kullanmak için 12 aylık lisans.',
+    licensePurchase: 'Satın al', licenseTerms: 'Tek seferlik ödeme. Otomatik yenileme yok.',
     planCopy: {
       free_starter: 'İlk ürünlerinizi ekleyin ve mağazanızı kullanmaya başlayın.',
       starter: 'Kataloğunuzu kendi alan adınızla daha geniş bir kapasitede yönetin.',
@@ -41,7 +44,7 @@ const copy = {
     } satisfies Record<string, string>,
   },
   en: {
-    language: 'en-GB', catalog: 'Plans and pricing', intro: 'Store plans and Toshi credits. Prices include VAT.', groups: 'Product groups',
+    language: 'en-GB', catalog: 'Plans and pricing', intro: 'Store plans, Toshi credits and the website licence. Prices include VAT.', groups: 'Product groups',
     plans: 'Store plans', credits: 'Toshi credit packs', payment: 'Payments are processed through iyzico.',
     terms: 'Pay monthly or yearly in advance. Plans do not renew automatically.', termGroup: 'Plan billing period', monthly: 'Monthly', annual: 'Yearly', month: 'month', year: 'year',
     annualAdvantage: 'Save 2 months with yearly billing',
@@ -51,6 +54,8 @@ const copy = {
     domain: 'Connect a custom domain', subdomain: 'Celebix store address', creditName: (n: string) => `${n} Toshi credits`,
     creditsIntro: 'Use Toshi credits for product copy, SEO, and image alt text. Credits are sold separately and require a store plan that supports Toshi.',
     creditBalance: 'Added to your store’s Toshi balance.', oneTime: 'One-time purchase',
+    licenseGroup: 'Toshi licence', license: 'Toshi Website Licence', licenseDescription: 'A 12-month licence to use Toshi on third-party websites.',
+    licensePurchase: 'Buy now', licenseTerms: 'One-time payment. No automatic renewal.',
     planCopy: {
       free_starter: 'Add your first products and start using your store.',
       starter: 'Manage a larger catalogue on your own domain.',
@@ -86,7 +91,7 @@ export default function PublicProductCatalog({ locale = 'tr' }: { locale?: 'tr' 
     <div className="mx-auto grid max-w-[1400px] gap-8 lg:gap-16">
       <header className="max-w-3xl"><h2 id="catalog-title" className="text-3xl font-medium leading-tight tracking-tight sm:text-4xl">{text.catalog}</h2><p className="mt-4 text-sm leading-7 text-[#666]">{text.intro}</p></header>
       <div className="flex flex-col gap-5 border-y border-[#e5e5e5] py-4 md:flex-row md:items-center md:justify-between">
-        <nav aria-label={text.groups} className="flex flex-wrap gap-x-6 gap-y-3 text-sm font-medium"><a className="rounded-sm underline-offset-4 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4" href="#magaza-paketleri">{text.plans}</a><a className="rounded-sm underline-offset-4 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4" href="#toshi-kredileri">{text.credits}</a></nav>
+        <nav aria-label={text.groups} className="flex flex-wrap gap-x-6 gap-y-3 text-sm font-medium"><a className="rounded-sm underline-offset-4 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4" href="#magaza-paketleri">{text.plans}</a><a className="rounded-sm underline-offset-4 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4" href="#toshi-kredileri">{text.credits}</a><a className="rounded-sm underline-offset-4 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4" href="#toshi-lisansi">{text.licenseGroup}</a></nav>
         <p className="max-w-xl text-xs leading-6 text-[#666]">{text.payment}</p>
       </div>
 
@@ -121,6 +126,23 @@ export default function PublicProductCatalog({ locale = 'tr' }: { locale?: 'tr' 
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">{catalog.credits.filter(offer => offer.id !== 'toshi-test-1').map(offer => <article id={`urun-kredi-${offer.id}`} key={offer.id} data-public-product={offer.id} data-public-kind="toshi_credit" className={CARD}>
           <Artwork src={offer.image} /><div className={BODY}><h3 className="text-lg font-semibold">{text.creditName(count(offer.credits))}</h3><p className="text-[13px] leading-6 text-[#666]">{text.creditBalance}</p><PriceBlock price={offer} text={text} /><p className="text-xs leading-5 text-[#666]">{text.oneTime}</p><PurchaseLink name={text.creditName(count(offer.credits))} text={text} /></div>
         </article>)}</div>
+      </section>
+
+      <section id="toshi-lisansi" aria-labelledby="toshi-license-title" className="scroll-mt-24">
+        <article id="urun-toshi-annual-license" data-public-product={TOSHI_LICENSE.offerId} data-public-kind={TOSHI_LICENSE.kind} className="grid items-center gap-5 rounded-xl border border-[#e5e5e5] bg-white p-5 sm:grid-cols-[auto_1fr_auto] sm:gap-7 sm:p-7">
+          <img src={TOSHI_LICENSE.image} alt="" width={96} height={96} loading="lazy" decoding="async" className="h-24 w-24 rounded-xl" />
+          <div>
+            <h2 id="toshi-license-title" className="text-2xl font-medium tracking-tight">{text.license}</h2>
+            <p className="mt-2 text-sm leading-6 text-[#555]">{text.licenseDescription}</p>
+            <p className="mt-2 text-xs leading-5 text-[#666]">{text.licenseTerms}</p>
+          </div>
+          <div className="sm:min-w-48">
+            <PriceBlock price={TOSHI_LICENSE} text={text} priceTop />
+            <div className="mt-4">
+              <a href={TOSHI_LICENSE.entryPath} className={LINK}>{text.licensePurchase}<span className="sr-only"> · {text.license}</span><ArrowUpRight size={16} aria-hidden="true" /></a>
+            </div>
+          </div>
+        </article>
       </section>
     </div>
   </section>;

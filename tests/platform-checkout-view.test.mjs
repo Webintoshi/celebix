@@ -142,6 +142,23 @@ test('only an approved result confirms automatic activation for the named store'
   assert.ok(!render({order:{...order,state},result:true}).includes('mağazanızda kullanıma hazır.'));
  }
 });
+test('licence billing and verified result preserve the price and describe manual activation', () => {
+ const licenseOrder = {...order, kind:'toshi_license', offerId:'toshi-annual-license', title:'Toshi Kullanım Bedeli', storeId:null, storeName:'Celebix', netCents:19203690, vatCents:3840738, totalCents:23044428};
+ const billing = render({order:licenseOrder, attemptId});
+ assert.ok(billing.includes('12 aylık web sitesi kullanım lisansı'));
+ assert.ok(billing.includes('230.444,28'));
+ assert.ok(billing.includes('iyzico ile ödemeye devam et'));
+ assert.ok(billing.includes('vade farkı dahil toplam tutarı iyzico ekranında'));
+ for (const html of [billing, render({order:{...licenseOrder,state:'approved'},result:true})]) {
+  assert.ok(!html.includes('Satın alan mağaza'));
+  assert.ok(!html.includes('Ödeme sonrası otomatik etkinleştirme'));
+ }
+ const approved = render({order:{...licenseOrder,state:'approved'},result:true});
+ assert.ok(approved.includes('Celebix ekibi web sitesi kullanım lisansınızı etkinleştirecek.'));
+ assert.ok(approved.includes('Sipariş referansı ' + id));
+ assert.ok(!approved.includes('<form'));
+ assert.ok(!render({order:{...licenseOrder,state:'pending'},result:true}).includes('Sipariş referansı'));
+});
 test('results expose explicit approved/pending/failed/review states without starting or polling a payment',()=>{
  const messages={approved:'Ödeme doğrulandı',pending:'Ödeme doğrulaması bekleniyor',failed:'Ödeme tamamlanamadı',review:'Ödemeniz inceleniyor'};
  for(const [state,message] of Object.entries(messages)){

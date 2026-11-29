@@ -31,14 +31,15 @@ function render(locale = 'tr', checkout, annual = false) {
   const Layout = load('app/[locale]/e-ticaret-paketleri/layout.tsx').default;
   return renderToStaticMarkup(React.createElement(Layout, { params: { locale } }, React.createElement(Page, { params: { locale }, searchParams: checkout ? { checkout } : {} })));
 }
-test('the Turkish page server-renders plans and credits without store tools after its isolated demo', () => {
+test('the Turkish page server-renders plans, credits and the licence without store tools', () => {
   const html = render();
-  assert.equal((html.match(/data-public-product=/g) ?? []).length, 8);
+  assert.equal((html.match(/data-public-product=/g) ?? []).length, 9);
   assert.ok(html.indexOf('data-testid="commerce-landing"') < html.indexOf('id="paketler"'));
   assert.ok(!html.includes('id="magaza-araclari"')); assert.ok(!html.includes('Mağaza araçları')); assert.ok(html.includes('id="toshi-kredileri"'));
   assert.equal((html.match(/data-public-kind="package"/g) ?? []).length, 4);
   assert.equal((html.match(/data-public-kind="tool"/g) ?? []).length, 0);
   assert.equal((html.match(/data-public-kind="toshi_credit"/g) ?? []).length, 4);
+  assert.equal((html.match(/data-public-kind="toshi_license"/g) ?? []).length, 1);
   assert.ok(!html.includes('toshi-test-1')); assert.ok(!html.includes('Toshi test paketi'));
   for (const seats of ['1 kullanıcı', '2 kullanıcı', '5 kullanıcı', '15 kullanıcı']) assert.ok(html.includes(seats));
   assert.equal((html.match(/Özel alan adı bağlama/g) ?? []).length, 3);
@@ -71,6 +72,20 @@ test('catalog purchase links use the verified store entry and leave legal naviga
   }
   assert.ok(html.includes('Panelden satın al')); assert.ok(!html.includes('1 TL ile satın al')); assert.ok(!html.includes('/checkout/saas/toshi-test')); assert.ok(html.includes('Satın alımlar iyzico ile tamamlanır.'));
   assert.ok(!html.includes('<form')); assert.ok(!html.includes('offerId='));
+});
+test('both catalogues link to the separate register-free licence checkout at the same price', () => {
+  for (const [locale, title, amount, button] of [
+    ['tr', 'Toshi Kullanım Bedeli', '230.444,28', 'Satın al'],
+    ['en', 'Toshi Website Licence', '230,444.28', 'Buy now'],
+  ]) {
+    const html = render(locale);
+    const product = html.match(/<article(?=[^>]*id="urun-toshi-annual-license")[\s\S]*?<\/article>/)?.[0];
+    assert.ok(product?.includes(title));
+    assert.ok(product.includes(amount));
+    assert.ok(product.includes(button));
+    assert.ok(product.includes('href="/checkout/saas/toshi-kullanim-bedeli"'));
+    assert.ok(!product.includes('panel.saas-staging'));
+  }
 });
 test('the English catalogue matches Turkish offer IDs and prices and preserves historic payment returns', () => {
   const tr = render();

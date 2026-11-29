@@ -1,3 +1,5 @@
+import { TOSHI_LICENSE } from '../../lib/platform-checkout/toshi-license.mjs';
+
 export const englishPlanNames = { free_starter: 'Free', starter: 'Starter', growth: 'Growth', professional: 'Professional' };
 function offer(name, price, url) {
   const amount = (price.totalCents / 100).toFixed(2);
@@ -21,6 +23,13 @@ export function publicProductCatalogSchema(catalog, locale = 'tr') {
       const name = `${credit.credits.toLocaleString(language)} ${isTr ? 'Toshi kredisi' : 'Toshi credits'}`, url = `${page}#urun-kredi-${credit.id}`;
       return { name, sku: credit.id, image: `https://celebix.net${credit.image}`, url, offers: [offer(`${name} · ${isTr ? 'Tek seferlik satın alma' : 'One-time purchase'}`, credit, url)] };
     }),
+    {
+      name: isTr ? TOSHI_LICENSE.title : 'Toshi Website Licence',
+      sku: TOSHI_LICENSE.offerId,
+      image: 'https://celebix.net' + TOSHI_LICENSE.image,
+      url: page + '#urun-toshi-annual-license',
+      offers: [offer(isTr ? '12 aylık kullanım lisansı' : '12-month website licence', TOSHI_LICENSE, 'https://celebix.net' + TOSHI_LICENSE.entryPath)],
+    },
   ];
   return { '@context': 'https://schema.org', '@type': 'ItemList', name: isTr ? 'Celebix ürünleri' : 'Celebix products', numberOfItems: products.length, itemListElement: products.map((product, index) => ({ '@type': 'ListItem', position: index + 1, item: { '@type': 'Product', ...product } })) };
 }
