@@ -37,6 +37,15 @@ test('premium checkout keeps one split shell with product summary before the com
  for(const name of ['cardNumber','cardHolder','expiry','cvv','saveCard'])assert.ok(!html.includes(`name="${name}"`));
  assert.ok(html.includes('Kart bilgilerinizi iyzico’nun güvenli ödeme sayfasında girersiniz.'));
 });
+test('package billing shows the accepted cards and links to the payment security policy',()=>{
+ const html=render({order,attemptId});
+ const method=html.match(/<fieldset[^>]*><legend[^>]*>Ödeme yöntemi<\/legend>[\s\S]*?<\/fieldset>/)?.[0];
+ assert.ok(method);
+ assert.match(method,/<img[^>]+src="\/payments\/iyzico-payment-marks\.svg"[^>]+alt="iyzico ile Öde, Mastercard, Visa"/);
+ assert.match(method,/<a[^>]+href="\/tr\/gizlilik#odeme-guvenligi"[^>]*>Ödeme güvenliği ve gizlilik<\/a>/);
+ const credit=render({order:{...order,kind:'toshi_credit',offerId:'toshi-500',term:'once'},attemptId});
+ assert.doesNotMatch(credit,/iyzico-payment-marks|#odeme-guvenligi/);
+});
 test('checkout uses the official navigation logo on billing, result and unavailable screens',()=>{
  const navigation=readFileSync(new URL('../components/sections/Navigation.tsx',import.meta.url),'utf8');
  const asset='/Logo/koyu logo.svg';assert.ok(navigation.includes(`src="${asset}"`));

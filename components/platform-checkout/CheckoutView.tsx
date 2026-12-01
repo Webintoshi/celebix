@@ -97,6 +97,21 @@ function BillingForm({ order, attemptId }: { order: PublicCheckoutOrder; attempt
     </fieldset>
     <fieldset className="mt-5"><legend className="mb-3 text-xs font-medium text-[#4d5154]">Ödeme yöntemi</legend>
       <div className="flex items-start gap-3 rounded-lg border border-[#dedfdf] bg-[#fafaf9] p-3.5"><CreditCard size={21} strokeWidth={1.5} className="mt-0.5 shrink-0 text-[#ad5720]" aria-hidden="true" /><div><p className="text-xs font-medium text-[#383c3f]">Kredi veya banka kartı</p><p className="mt-1 text-[11px] leading-5 text-[#666c70]">Kart bilgilerinizi iyzico’nun güvenli ödeme sayfasında girersiniz.</p></div></div>
+      {order.kind === 'package' && (
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
+          {/* Show the same three marks as the site footer and keep the strip readable on narrow screens. */}
+          <span className="block aspect-[280/32] w-full max-w-[280px] overflow-hidden">
+            <img
+              src="/payments/iyzico-payment-marks.svg"
+              alt="iyzico ile Öde, Mastercard, Visa"
+              width={429}
+              height={32}
+              className="block h-auto w-[153.214%] max-w-none"
+            />
+          </span>
+          <a href="/tr/gizlilik#odeme-guvenligi" target="_blank" rel="noopener noreferrer" className={`${linkClass} inline-flex min-h-11 items-center text-xs`}>Ödeme güvenliği ve gizlilik</a>
+        </div>
+      )}
       {isLicense && <p className="mt-2 text-xs leading-5 text-[#666c70]">Kartınıza uygun taksitleri ve vade farkı dahil toplam tutarı iyzico ekranında, ödemeyi onaylamadan önce görebilirsiniz.</p>}
     </fieldset>
     <label className="mt-4 flex min-h-11 cursor-pointer items-start gap-2.5 py-1 text-[11px] leading-5 text-[#6b7073]"><input className="mt-0.5 h-4 w-4 shrink-0 accent-[#b65310] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#c64e00]" type="checkbox" name="terms" value="accepted" required /><span><a href="/tr/gizlilik" target="_blank" rel="noopener noreferrer" className="underline underline-offset-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#c64e00]">Gizlilik politikasını</a> okudum ve <a href="/tr/kullanim-kosullari" target="_blank" rel="noopener noreferrer" className="underline underline-offset-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#c64e00]">kullanım koşullarını</a> kabul ediyorum.</span></label>
