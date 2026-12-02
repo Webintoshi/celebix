@@ -1,3 +1,4 @@
+import { CELEBIX_SERVICE } from '../../lib/platform-checkout/celebix-service.mjs';
 import { TOSHI_LICENSE } from '../../lib/platform-checkout/toshi-license.mjs';
 
 export const englishPlanNames = { free_starter: 'Free', starter: 'Starter', growth: 'Growth', professional: 'Professional' };
@@ -23,6 +24,13 @@ export function publicProductCatalogSchema(catalog, locale = 'tr') {
       const name = `${credit.credits.toLocaleString(language)} ${isTr ? 'Toshi kredisi' : 'Toshi credits'}`, url = `${page}#urun-kredi-${credit.id}`;
       return { name, sku: credit.id, image: `https://celebix.net${credit.image}`, url, offers: [offer(`${name} · ${isTr ? 'Tek seferlik satın alma' : 'One-time purchase'}`, credit, url)] };
     }),
+    {
+      name: isTr ? CELEBIX_SERVICE.title : 'Celebix Software Service',
+      sku: CELEBIX_SERVICE.offerId,
+      image: 'https://celebix.net' + encodeURI(CELEBIX_SERVICE.image),
+      url: page + '#celebix-yazilim-hizmeti',
+      offers: [offer(isTr ? 'Tek seferlik satın alma' : 'One-time purchase', CELEBIX_SERVICE, 'https://celebix.net' + CELEBIX_SERVICE.entryPath)],
+    },
     {
       name: isTr ? TOSHI_LICENSE.title : 'Toshi Website Licence',
       sku: TOSHI_LICENSE.offerId,

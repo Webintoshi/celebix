@@ -1,3 +1,4 @@
+import { CELEBIX_SERVICE } from '../lib/platform-checkout/celebix-service.mjs';
 import assert from 'node:assert/strict';
 import { createHash, createHmac } from 'node:crypto';
 import { readFileSync } from 'node:fs';
@@ -103,4 +104,32 @@ test('owner rejection does not create a checkout cookie', async () => {
   const response = await handler(post(createLicenseForm(key, now, operationId)));
   assert.equal(response.headers.get('location'), 'https://celebix.net' + TOSHI_LICENSE.entryPath + '?error=rate_limited');
   assert.equal(response.headers.get('set-cookie'), null);
+});
+
+
+test('the Celebix service uses its own signed entry and rejects a substituted currency or price', async () => {
+  const { kind, offerId, title, term, netCents, vatCents, totalCents, currency } = CELEBIX_SERVICE;
+  const service = { ...order, kind, offerId, title, term, netCents, vatCents, totalCents, currency };
+  const calls = [];
+  const bridge = server.createCommerceBridge(env, { now: () => now, fetch: async (_url, init) => {
+    calls.push(JSON.parse(init.body));
+    return Response.json({ status:'created', order:service });
+  } });
+  const handle = createLicenseEntryHandler({ key, now: () => now, offer:CELEBIX_SERVICE,
+    bridge:{ licenseCreate: input => bridge.serviceCreate(input) } });
+  function servicePost(fields) {
+    return new Request('https://celebix.net'+CELEBIX_SERVICE.createPath, {
+      method:'POST', headers:{ 'content-type':'application/x-www-form-urlencoded', origin:'https://celebix.net',
+        'cf-connecting-ip':'203.0.113.11' }, body:new URLSearchParams(fields),
+    });
+  }
+  const invalid = await handle(servicePost(createLicenseForm(key, now, operationId)));
+  assert.match(invalid.headers.get('location'), /error=invalid_form/);
+  assert.equal(calls.length, 0);
+  const ready = await handle(servicePost(createLicenseForm(key, now, operationId, CELEBIX_SERVICE)));
+  assert.equal(ready.headers.get('location'), 'https://celebix.net/checkout/saas/'+id);
+  assert.equal(calls[0].action, 'service_create');
+  assert.equal(server.parsePublicOrder(service, id).totalCents, 508592);
+  assert.throws(() => server.parsePublicOrder({ ...service, currency:'USD' }, id));
+  assert.throws(() => server.parsePublicOrder({ ...service, netCents:833, vatCents:167, totalCents:1000 }, id));
 });

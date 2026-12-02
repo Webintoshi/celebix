@@ -3,6 +3,7 @@ import { createHash, createHmac } from 'node:crypto';
 import { isIP } from 'node:net';
 import { getToshiCreditOffer } from './toshi-credit.mjs';
 import { TOSHI_LICENSE } from './toshi-license.mjs';
+import { CELEBIX_SERVICE } from './celebix-service.mjs';
 import { normalizeBuyerPhone, validBuyerIdentity } from './buyer-fields.mjs';
 
 const SITE_ORIGIN = 'https://celebix.net';
@@ -15,7 +16,7 @@ const STATES = ['created', 'pending', 'approved', 'failed', 'review'] as const;
 const PRIVATE_HEADERS = { 'cache-control': 'private, no-store, max-age=0', 'referrer-policy': 'no-referrer', 'x-robots-tag': 'noindex, nofollow, noarchive', 'x-content-type-options': 'nosniff' };
 
 export interface PublicCheckoutOrder {
-  id: string; storeId: string | null; storeName: string; title: string; kind: 'package' | 'tool' | 'toshi_credit' | 'toshi_license'; offerId: string;
+  id: string; storeId: string | null; storeName: string; title: string; kind: 'package' | 'tool' | 'toshi_credit' | 'toshi_license' | 'celebix_service'; offerId: string;
   term: 'monthly' | 'annual' | 'once'; netCents: number; vatCents: number; totalCents: number; currency: 'TRY';
   state: typeof STATES[number]; expiresAt: string; returnUrl?: string; paymentUrl?: string;
 }
@@ -33,6 +34,7 @@ export type LicenseCreateResult = { status: 'created'; order: PublicCheckoutOrde
 export interface CommerceBridge {
   publicTest(input: PublicTestInput): Promise<PublicTestResult>;
   licenseCreate(input: LicenseCreateInput): Promise<LicenseCreateResult>;
+  serviceCreate(input: LicenseCreateInput): Promise<LicenseCreateResult>;
   redeem(input: OrderSession & { ticketDigest: string }): Promise<{ order: PublicCheckoutOrder }>;
   read(input: OrderSession): Promise<{ order: PublicCheckoutOrder }>;
   start(input: StartInput): Promise<CheckoutStartResult>;
@@ -76,22 +78,22 @@ export function verifiedIyzicoUrl(value: unknown): string {
 export function parsePublicOrder(value: unknown, expectedOrderId: string): PublicCheckoutOrder {
   uuid(expectedOrderId);
   const row = record(value, ['id', 'storeId', 'storeName', 'title', 'kind', 'offerId', 'term', 'netCents', 'vatCents', 'totalCents', 'currency', 'state', 'expiresAt'], ['returnUrl', 'paymentUrl']);
-  if (uuid(row.id) !== expectedOrderId || !['package', 'tool', 'toshi_credit', 'toshi_license'].includes(row.kind as string) || !['monthly', 'annual', 'once'].includes(row.term as string) || row.currency !== 'TRY' || !STATES.includes(row.state as never)) invalid();
+  if (uuid(row.id) !== expectedOrderId || !['package', 'tool', 'toshi_credit', 'toshi_license', CELEBIX_SERVICE.kind].includes(row.kind as string) || !['monthly', 'annual', 'once'].includes(row.term as string) || row.currency !== 'TRY' || !STATES.includes(row.state as never)) invalid();
   const netCents = integer(row.netCents), vatCents = integer(row.vatCents), totalCents = integer(row.totalCents);
   if (netCents < 1 || totalCents < 1 || !Number.isSafeInteger(netCents + vatCents) || totalCents !== netCents + vatCents || vatCents !== Math.round(netCents / 5)) invalid();
   const offerId = text(row.offerId, 80);
-  const isLicense = row.kind === TOSHI_LICENSE.kind;
-  if (isLicense) {
-    if (offerId !== TOSHI_LICENSE.offerId || row.term !== TOSHI_LICENSE.term || row.title !== TOSHI_LICENSE.title ||
+  const offer = [TOSHI_LICENSE, CELEBIX_SERVICE].find(item => item.kind === row.kind);
+  if (offer) {
+    if (offerId !== offer.offerId || row.term !== offer.term || row.title !== offer.title ||
       row.storeId !== null || row.storeName !== 'Celebix' || row.returnUrl !== undefined ||
-      netCents !== TOSHI_LICENSE.netCents || vatCents !== TOSHI_LICENSE.vatCents || totalCents !== TOSHI_LICENSE.totalCents) invalid();
+      netCents !== offer.netCents || vatCents !== offer.vatCents || totalCents !== offer.totalCents) invalid();
   } else if ((row.kind !== 'package') !== (row.term === 'once')) invalid();
   if (row.kind === 'toshi_credit' && getToshiCreditOffer(offerId)?.netCents !== netCents) invalid();
   const expiresAt = text(row.expiresAt, 40);
   if (!/^\d{4}-\d{2}-\d{2}T/.test(expiresAt) || !Number.isFinite(Date.parse(expiresAt))) invalid();
   if (row.returnUrl !== undefined) httpsUrl(row.returnUrl);
   if (row.paymentUrl !== undefined) verifiedIyzicoUrl(row.paymentUrl);
-  return { id: expectedOrderId, storeId: isLicense ? null : uuid(row.storeId), storeName: text(row.storeName, 200), title: text(row.title, 200), kind: row.kind as PublicCheckoutOrder['kind'], offerId, term: row.term as PublicCheckoutOrder['term'], netCents, vatCents, totalCents, currency: 'TRY', state: row.state as PublicCheckoutOrder['state'], expiresAt, ...(row.returnUrl !== undefined ? { returnUrl: row.returnUrl as string } : {}), ...(row.paymentUrl !== undefined ? { paymentUrl: row.paymentUrl as string } : {}) };
+  return { id: expectedOrderId, storeId: offer ? null : uuid(row.storeId), storeName: text(row.storeName, 200), title: text(row.title, 200), kind: row.kind as PublicCheckoutOrder['kind'], offerId, term: row.term as PublicCheckoutOrder['term'], netCents, vatCents, totalCents, currency: 'TRY', state: row.state as PublicCheckoutOrder['state'], expiresAt, ...(row.returnUrl !== undefined ? { returnUrl: row.returnUrl as string } : {}), ...(row.paymentUrl !== undefined ? { paymentUrl: row.paymentUrl as string } : {}) };
 }
 export function bridgeKeyFromEnvironment(env: Record<string, string | undefined>): Buffer {
   return Buffer.from(secret(env.CELEBIX_PLATFORM_COMMERCE_BRIDGE_KEY_B64URL), 'base64url');
@@ -123,7 +125,7 @@ export function createCommerceBridge(env: Record<string, string | undefined>, op
   if (!OWNER_ORIGINS.has(owner.origin) || owner.pathname !== '/' || owner.search) invalid();
   const bridgeKey = bridgeKeyFromEnvironment(env), fetcher = options.fetch ?? fetch, now = options.now ?? (() => new Date()), timeoutMs = options.timeoutMs ?? 12000;
   if (!Number.isSafeInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 20000) invalid();
-  async function execute(action: 'public_test' | 'license_create' | 'redeem' | 'read' | 'start' | 'callback' | 'webhook', payload: object): Promise<unknown> {
+  async function execute(action: 'public_test' | 'license_create' | 'service_create' | 'redeem' | 'read' | 'start' | 'callback' | 'webhook', payload: object): Promise<unknown> {
     const body = JSON.stringify({ action, payload }); if (Buffer.byteLength(body) > 65536) invalid();
     const instant = now(); if (!(instant instanceof Date) || !Number.isFinite(instant.getTime())) invalid();
     const timestamp = String(Math.floor(instant.getTime() / 1000));
@@ -144,6 +146,20 @@ export function createCommerceBridge(env: Record<string, string | undefined>, op
     finally { if (timeout !== undefined) clearTimeout(timeout); }
   }
   function orderResult(value: unknown, orderId: string): { order: PublicCheckoutOrder } { const row = record(value, ['order']); return { order: parsePublicOrder(row.order, orderId) }; }
+  async function createPublicOrder(action: 'license_create' | 'service_create', input: LicenseCreateInput, kind: 'toshi_license' | 'celebix_service'): Promise<LicenseCreateResult> {
+    const { operationId, sessionDigest, ipDigest } = input;
+    uuid(operationId);
+    if (!/^[a-f0-9]{64}$/.test(sessionDigest) || !/^[a-f0-9]{64}$/.test(ipDigest)) invalid();
+    const row = record(await execute(action, { operationId, sessionDigest, ipDigest }), ['status'], ['order', 'code']);
+    if (row.status === 'created') {
+      if (row.code !== undefined) invalid();
+      const order = parsePublicOrder(row.order, uuid((row.order as PublicCheckoutOrder | undefined)?.id));
+      if (order.kind !== kind) invalid();
+      return { status: 'created', order };
+    }
+    if (row.status !== 'rejected' || row.order !== undefined || (row.code !== 'rate_limited' && row.code !== 'operation_mismatch')) invalid();
+    return { status: 'rejected', code: row.code };
+  }
   const bridge: CommerceBridge = {
     async publicTest(input) {
       const row = record(await execute('public_test', input), ['status'], ['order', 'code']);
@@ -157,20 +173,8 @@ export function createCommerceBridge(env: Record<string, string | undefined>, op
       if (row.status !== 'rejected' || row.order !== undefined || !['store_unavailable', 'rate_limited', 'operation_mismatch'].includes(String(row.code))) invalid();
       return { status: 'rejected', code: row.code as 'store_unavailable' | 'rate_limited' | 'operation_mismatch' };
     },
-    async licenseCreate(input) {
-      const { operationId, sessionDigest, ipDigest } = input;
-      uuid(operationId);
-      if (!/^[a-f0-9]{64}$/.test(sessionDigest) || !/^[a-f0-9]{64}$/.test(ipDigest)) invalid();
-      const row = record(await execute('license_create', { operationId, sessionDigest, ipDigest }), ['status'], ['order', 'code']);
-      if (row.status === 'created') {
-        if (row.code !== undefined) invalid();
-        const order = parsePublicOrder(row.order, uuid((row.order as PublicCheckoutOrder | undefined)?.id));
-        if (order.kind !== TOSHI_LICENSE.kind) invalid();
-        return { status: 'created', order };
-      }
-      if (row.status !== 'rejected' || row.order !== undefined || (row.code !== 'rate_limited' && row.code !== 'operation_mismatch')) invalid();
-      return { status: 'rejected', code: row.code };
-    },
+    async licenseCreate(input) { return createPublicOrder('license_create', input, TOSHI_LICENSE.kind); },
+    async serviceCreate(input) { return createPublicOrder('service_create', input, CELEBIX_SERVICE.kind); },
     async redeem(input) { return orderResult(await execute('redeem', input), input.orderId); },
     async read(input) { return orderResult(await execute('read', input), input.orderId); },
     async start(input) {

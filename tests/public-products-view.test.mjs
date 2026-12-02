@@ -33,13 +33,17 @@ function render(locale = 'tr', checkout, annual = false) {
 }
 test('the Turkish page server-renders plans, credits and the licence without store tools', () => {
   const html = render();
-  assert.equal((html.match(/data-public-product=/g) ?? []).length, 9);
+  assert.equal((html.match(/data-public-product=/g) ?? []).length, 10);
   assert.ok(html.indexOf('data-testid="commerce-landing"') < html.indexOf('id="paketler"'));
   assert.ok(!html.includes('id="magaza-araclari"')); assert.ok(!html.includes('Mağaza araçları')); assert.ok(html.includes('id="toshi-kredileri"'));
   assert.equal((html.match(/data-public-kind="package"/g) ?? []).length, 4);
   assert.equal((html.match(/data-public-kind="tool"/g) ?? []).length, 0);
   assert.equal((html.match(/data-public-kind="toshi_credit"/g) ?? []).length, 4);
   assert.equal((html.match(/data-public-kind="toshi_license"/g) ?? []).length, 1);
+  const service = html.match(/<article(?=[^>]*data-public-kind="celebix_service")[\s\S]*?<\/article>/)?.[0];
+  assert.match(service, /Celebix Yazılım Hizmeti/);
+  assert.match(service, /5\.085,92/);
+  assert.match(service, /href="\/checkout\/saas\/celebix-yazilim-hizmeti"/);
   assert.ok(!html.includes('toshi-test-1')); assert.ok(!html.includes('Toshi test paketi'));
   for (const seats of ['1 kullanıcı', '2 kullanıcı', '5 kullanıcı', '15 kullanıcı']) assert.ok(html.includes(seats));
   assert.equal((html.match(/Özel alan adı bağlama/g) ?? []).length, 3);

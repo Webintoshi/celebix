@@ -2,6 +2,7 @@ import { Check, Clock3, CreditCard, LockKeyhole, Store } from 'lucide-react';
 import type { PublicCheckoutOrder } from '@/lib/platform-checkout/server';
 import { getToshiCreditOffer } from '../../lib/platform-checkout/toshi-credit.mjs';
 import { checkoutArtwork } from '../../lib/platform-checkout/artwork.mjs';
+import { CELEBIX_SERVICE } from '../../lib/platform-checkout/celebix-service.mjs';
 import { TOSHI_LICENSE } from '../../lib/platform-checkout/toshi-license.mjs';
 import { CheckoutBillingForm } from './CheckoutBillingForm';
 import { CheckoutProductVisual } from './CheckoutProductVisual';
@@ -27,6 +28,8 @@ const licenseStatusCopy = {
   review: 'Ödemeniz inceleniyor. Sonuç netleşene kadar bu satın alma için yeni ödeme yapmayın.',
 };
 
+const serviceStatusCopy = { ...licenseStatusCopy, approved: 'Ödemeniz doğrulandı. Siparişiniz alındı.' };
+
 export function CheckoutHeader() {
   return <header className="flex min-w-0 items-center justify-between gap-3">
     <a href="/tr" className="shrink-0 rounded-md focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#c64e00]" aria-label="Celebix ana sayfa"><img src="/Logo/koyu logo.svg" alt="Celebix" width={146} height={64} className="h-11 w-auto" /></a>
@@ -43,6 +46,7 @@ function StoreIdentity({ name, isCredit }: { name: string; isCredit: boolean }) 
 
 function OrderSummary({ order, term }: { order: PublicCheckoutOrder; term: string }) {
   const isLicense = order.kind === TOSHI_LICENSE.kind;
+  const isService = order.kind === CELEBIX_SERVICE.kind;
   const credits = order.kind === 'toshi_credit' ? getToshiCreditOffer(order.offerId)?.credits : undefined;
   const image = checkoutArtwork(order.kind, order.offerId);
   return <aside className="min-w-0" aria-labelledby="summary-heading">
@@ -53,7 +57,7 @@ function OrderSummary({ order, term }: { order: PublicCheckoutOrder; term: strin
         <div className="min-w-0 flex-1"><h3 className="[overflow-wrap:anywhere] text-xl font-medium leading-snug tracking-tight text-[#282a2d]">{order.title}</h3>{credits ? <p className="mt-1 text-sm font-medium text-[#55585b]">{credits.toLocaleString('tr-TR')} Toshi kredisi</p> : null}<p className="mt-1 text-xs leading-5 text-[#666c70]">{term}</p></div>
         <div><p className="text-xl font-medium tracking-tight tabular-nums text-[#282a2d]">{money(order.totalCents)}</p><p className="mt-1 text-right text-[11px] text-[#666c70]">KDV dahil</p></div>
       </div>
-      {!isLicense && <StoreIdentity name={order.storeName} isCredit={order.kind === 'toshi_credit'} />}
+      {!isLicense && !isService && <StoreIdentity name={order.storeName} isCredit={order.kind === 'toshi_credit'} />}
       <dl className="mt-4 space-y-2.5 text-xs text-[#6c7073]">
         <div className="flex justify-between gap-4"><dt>Hizmet bedeli (KDV hariç)</dt><dd className="text-right tabular-nums">{money(order.netCents)}</dd></div>
         <div className="flex justify-between gap-4"><dt>KDV (%20)</dt><dd className="text-right tabular-nums">{money(order.vatCents)}</dd></div>
@@ -63,6 +67,7 @@ function OrderSummary({ order, term }: { order: PublicCheckoutOrder; term: strin
         <Check size={15} strokeWidth={1.8} className="mt-0.5 shrink-0 text-[#ad5720]" aria-hidden="true" />
         {isLicense ?
           <div><p className="text-xs font-medium text-[#55595c]">12 aylık web sitesi kullanım lisansı</p><p className="mt-1 text-[11px] leading-5 text-[#666c70]">Ödeme doğrulandıktan sonra Celebix ekibi lisansı etkinleştirir. Otomatik kart tahsilatı yapılmaz.</p></div> :
+          isService ? <div><p className="text-xs font-medium text-[#55595c]">Tek seferlik yazılım hizmeti</p><p className="mt-1 text-[11px] leading-5 text-[#666c70]">Ödeme doğrulandığında sipariş referansını bu ekranda görebilirsiniz.</p></div> :
           <div><p className="text-xs font-medium text-[#55595c]">{credits ? 'Ödeme sonrası kredi yükleme' : 'Ödeme sonrası otomatik etkinleştirme'}</p><p className="mt-1 text-[11px] leading-5 text-[#666c70]">{credits ? 'Ödeme doğrulandığında krediler mağazanızın bakiyesine otomatik eklenir. Tek seferlik satın alımdır.' : order.kind === 'package' ? 'Seçtiğiniz dönem için peşin ödeme yapılır. Otomatik yenileme veya düzenli kart tahsilatı yoktur.' : 'Tek sefer ödeyin. Yıllık yenileme ücreti yoktur.'}</p></div>}
       </div>
       {order.returnUrl ? <a href={order.returnUrl} className={`${linkClass} mt-5 inline-flex min-h-11 items-center`}>Mağaza paneline dön</a> : null}
@@ -72,6 +77,7 @@ function OrderSummary({ order, term }: { order: PublicCheckoutOrder; term: strin
 
 function BillingForm({ order, attemptId }: { order: PublicCheckoutOrder; attemptId: string }) {
   const isLicense = order.kind === TOSHI_LICENSE.kind;
+  const isService = order.kind === CELEBIX_SERVICE.kind;
   return <CheckoutBillingForm action={`/checkout/saas/${order.id}/pay`}>
     <input type="hidden" name="attemptId" value={attemptId} />
     <fieldset><legend className="mb-3 text-xs font-medium text-[#4d5154]">İletişim bilgileri</legend>
@@ -97,7 +103,7 @@ function BillingForm({ order, attemptId }: { order: PublicCheckoutOrder; attempt
     </fieldset>
     <fieldset className="mt-5"><legend className="mb-3 text-xs font-medium text-[#4d5154]">Ödeme yöntemi</legend>
       <div className="flex items-start gap-3 rounded-lg border border-[#dedfdf] bg-[#fafaf9] p-3.5"><CreditCard size={21} strokeWidth={1.5} className="mt-0.5 shrink-0 text-[#ad5720]" aria-hidden="true" /><div><p className="text-xs font-medium text-[#383c3f]">Kredi veya banka kartı</p><p className="mt-1 text-[11px] leading-5 text-[#666c70]">Kart bilgilerinizi iyzico’nun güvenli ödeme sayfasında girersiniz.</p></div></div>
-      {(order.kind === 'package' || isLicense) && (
+      {(order.kind === 'package' || isLicense || isService) && (
         <div className="mt-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
           {/* Show the same three marks as the site footer and keep the strip readable on narrow screens. */}
           <span className="block aspect-[280/32] w-full max-w-[280px] overflow-hidden">
@@ -131,12 +137,14 @@ export function CheckoutFooter() {
 export function CheckoutView({ order, attemptId, result = false, expired = false, billingError }: CheckoutViewProps) {
   const isCredit = order.kind === 'toshi_credit';
   const isLicense = order.kind === TOSHI_LICENSE.kind;
+  const isService = order.kind === CELEBIX_SERVICE.kind;
   const credits = isCredit ? getToshiCreditOffer(order.offerId)?.credits : undefined;
   const canStart = order.state === 'created' || order.state === 'failed';
   const showForm = !result && canStart && !expired && Boolean(attemptId);
   const term = isLicense ? 'Tek seferlik ödeme' : order.term === 'annual' ? 'Yıllık peşin ödeme' : order.term === 'monthly' ? 'Aylık peşin ödeme' : 'Tek seferlik ödeme';
-  const status = expired && canStart ? { title: 'Satın alma bağlantısının süresi doldu', body: isLicense ? 'Lisans satın alma ekranından yeni bir işlem açın.' : 'Mağaza panelinizden satın alma işlemini yeniden açın.' } : statusCopy[order.state];
-  const statusBody = isLicense && !(expired && canStart) ? licenseStatusCopy[order.state] : status.body;
+  const status = expired && canStart ? { title: 'Satın alma bağlantısının süresi doldu', body: isService ? 'Ürün ekranından yeni bir satın alma işlemi başlatın.' : isLicense ? 'Lisans satın alma ekranından yeni bir işlem açın.' : 'Mağaza panelinizden satın alma işlemini yeniden açın.' } : statusCopy[order.state];
+  const publicStatus = isService ? serviceStatusCopy : isLicense ? licenseStatusCopy : null;
+  const statusBody = publicStatus && !(expired && canStart) ? publicStatus[order.state] : status.body;
   return <div className="min-h-screen bg-[#202225] px-3 py-4 text-[#282a2d] sm:px-6 sm:py-8 lg:px-10 lg:py-10">
     <main data-checkout-shell="" className="mx-auto grid w-full max-w-[1180px] overflow-hidden rounded-2xl bg-white lg:grid-cols-[minmax(0,1fr)_minmax(0,1.08fr)]">
       <div className="min-w-0 border-b border-[#e4e5e2] bg-[#f5f5f2] px-5 pb-7 pt-5 sm:px-9 sm:pb-9 sm:pt-7 lg:border-b-0 lg:border-r lg:px-10 lg:pb-10 lg:pt-8">
@@ -146,7 +154,7 @@ export function CheckoutView({ order, attemptId, result = false, expired = false
       <section className="min-w-0 px-5 py-7 sm:px-9 sm:py-9 lg:px-10 lg:py-11" aria-labelledby={showForm ? 'billing-heading' : 'payment-status'}>
         {showForm ? <>
           <h1 id="billing-heading" tabIndex={-1} className="max-w-xl text-2xl font-medium leading-tight tracking-[-0.03em] sm:text-[28px]">Satın almayı tamamla</h1>
-          <p className="mt-2 text-xs leading-6 text-[#666c70]">{isLicense ? 'İletişim ve fatura bilgilerinizi girin. Ödemenizi iyzico üzerinden tamamlayabilirsiniz.' : isCredit ? 'Toshi kredileriniz ödeme doğrulandığında mağazanızın bakiyesine otomatik eklenir.' : 'Paket ve araçlarınız ödeme onaylandığında mağazanıza otomatik tanımlanır.'}</p>
+          <p className="mt-2 text-xs leading-6 text-[#666c70]">{isLicense || isService ? 'İletişim ve fatura bilgilerinizi girin. Ödemenizi iyzico üzerinden tamamlayabilirsiniz.' : isCredit ? 'Toshi kredileriniz ödeme doğrulandığında mağazanızın bakiyesine otomatik eklenir.' : 'Paket ve araçlarınız ödeme onaylandığında mağazanıza otomatik tanımlanır.'}</p>
           {billingError ? <p className="mt-4 rounded-lg border border-[#ebd8c8] bg-[#fff8f0] p-3 text-xs leading-6 text-[#88461c]" role="alert">{billingError}</p> : null}
           {order.state === 'failed' ? <p className="mt-4 rounded-lg border border-[#ebd8c8] bg-[#fff8f0] p-3 text-xs leading-6 text-[#88461c]" role="status">Önceki ödeme tamamlanamadı. Bilgilerinizi kontrol ederek yeniden deneyebilirsiniz.</p> : null}
           <BillingForm order={order} attemptId={attemptId!} />
@@ -154,11 +162,12 @@ export function CheckoutView({ order, attemptId, result = false, expired = false
           <span className={`mb-5 inline-flex h-12 w-12 items-center justify-center rounded-full ${order.state === 'approved' ? 'bg-[#edf5ee] text-[#287b36]' : 'bg-[#fff0e1] text-[#a64c0e]'}`}>{order.state === 'approved' ? <Check size={24} aria-hidden="true" /> : <Clock3 size={24} aria-hidden="true" />}</span>
           <h1 id="payment-status" className="text-[28px] font-semibold leading-tight tracking-tight">{status.title}</h1>
           <p className="mt-4 text-sm leading-6 text-[#666]">{isCredit && order.state === 'approved' ? 'Satın aldığınız Toshi kredileri mağazanıza uygulandı. Güncel bakiyenizi mağaza panelinizde görebilirsiniz.' : statusBody}</p>
-          {order.state === 'approved' ? <p className="mt-3 break-words text-sm font-semibold text-[#287b36]">{isLicense ? 'Sipariş referansı ' + order.id : credits ? `${credits.toLocaleString('tr-TR')} Toshi kredisi ${order.storeName} mağazanızın bakiyesine eklendi.` : `${order.storeName} mağazanızda kullanıma hazır.`}</p> : null}
+          {order.state === 'approved' ? <p className="mt-3 break-words text-sm font-semibold text-[#287b36]">{isLicense || isService ? 'Sipariş referansı ' + order.id : credits ? `${credits.toLocaleString('tr-TR')} Toshi kredisi ${order.storeName} mağazanızın bakiyesine eklendi.` : `${order.storeName} mağazanızda kullanıma hazır.`}</p> : null}
           <div className="mt-7 flex flex-wrap items-center gap-5">
             <a href={`/checkout/saas/${order.id}/result`} className={buttonClass}>Durumu yenile</a>
             {canStart && !expired ? <a href={`/checkout/saas/${order.id}`} className={linkClass}>{order.state === 'failed' ? 'Ödemeyi yeniden dene' : 'Ödeme bilgilerine dön'}</a> : null}
             {order.state === 'pending' && order.paymentUrl ? <a href={order.paymentUrl} className={linkClass}>iyzico ödeme sayfasına dön</a> : null}
+            {isService && expired && canStart ? <a href={CELEBIX_SERVICE.entryPath} className={linkClass}>Ürün ekranına dön</a> : null}
             {isLicense && expired && canStart ? <a href={TOSHI_LICENSE.entryPath} className={linkClass}>Lisans satın alma ekranına dön</a> : null}
           </div>
         </div>}

@@ -204,3 +204,17 @@ test('checkout analytics guard prevents third-party collection while marketing k
  let inserts=0;const element={parentNode:{insertBefore(){inserts++;}}};
  vm.runInNewContext(script,{window:{location:{pathname:'/tr'}},document:{getElementsByTagName:()=>[element],createElement:()=>({})},Date});assert.equal(inserts,1);
 });
+
+
+test('the standalone Celebix service shows the 5,085.92 TRY total in the purchase form and the result', () => {
+  const service = { ...order, kind:'celebix_service', offerId:'celebix-yazilim-hizmeti', title:'Celebix Yazılım Hizmeti',
+    storeId:null, storeName:'Celebix', term:'once', currency:'TRY', netCents:423827, vatCents:84765, totalCents:508592, returnUrl:undefined };
+  const checkout = render({order:service, attemptId});
+  assert.match(checkout, /TRY/);
+  assert.match(checkout, /5\.085,92/);
+  assert.match(checkout, /Tek seferlik yazılım hizmeti/);
+  assert.doesNotMatch(checkout, /Taksit|USD|Satın alan mağaza/);
+  const result = render({order:{...service,state:'approved'},result:true});
+  assert.match(result, /Siparişiniz alındı/);
+  assert.match(result, /Sipariş referansı/);
+});
