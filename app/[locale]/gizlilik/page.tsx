@@ -83,12 +83,12 @@ export default function PrivacyPage({ params }: { params: { locale: string } }) 
           </p>
           <div lang={isTr ? "tr" : "en"}>
             <h3 id="odeme-guvenligi" className="mb-3 mt-6 scroll-mt-24 text-xl font-semibold">
-              {isTr ? "Kartlı ödeme güvenliği ve gizlilik" : "Card payment security and confidentiality"}
+              {isTr ? "Kartlı ödeme güvenliği ve gizlilik taahhüdü" : "Card payment security and confidentiality commitment"}
             </h3>
             <p className="mb-4">
               {isTr
-                ? "Celebix e-ticaret paketi satın alırken tarayıcınız ile sitemiz arasındaki bağlantı HTTPS (SSL/TLS) ile şifrelenir. Kart numaranızı ve güvenlik kodunuzu ödeme sağlayıcısının sayfasına girersiniz. Kartı veren banka 3D Secure doğrulaması istediğinde ödemeyi bankanızın ekranında onaylarsınız."
-                : "When you buy a Celebix e-commerce plan, HTTPS (SSL/TLS) encrypts the connection between your browser and our website. You enter your card number and security code on the payment provider’s page. If your card issuer requires 3D Secure authentication, you confirm the payment on your bank’s screen."}
+                ? "Celebix’te satın alma yaparken tarayıcınız ile sitemiz arasındaki bağlantı HTTPS (SSL/TLS) ile şifrelenir. Kart numaranızı ve güvenlik kodunuzu ödeme sağlayıcısının güvenli formuna girersiniz. Kartı veren banka 3D Secure doğrulaması istediğinde ödemeyi bankanızın ekranında onaylarsınız."
+                : "When you buy on Celebix, HTTPS (SSL/TLS) encrypts the connection between your browser and our website. You enter your card number and security code in the payment provider’s secure form. If your card issuer requires 3D Secure authentication, you confirm the payment on your bank’s screen."}
             </p>
             <p className="mb-4">
               {isTr

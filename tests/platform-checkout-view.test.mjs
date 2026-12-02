@@ -166,6 +166,7 @@ test('licence billing and verified result preserve the price and describe manual
  assert.ok(billing.includes('230.444,28'));
  assert.ok(billing.includes('iyzico ile ödemeye devam et'));
  assert.ok(billing.includes('vade farkı dahil toplam tutarı iyzico ekranında'));
+  assert.match(billing, /href="\/tr\/gizlilik#odeme-guvenligi"/);
  for (const html of [billing, render({order:{...licenseOrder,state:'approved'},result:true})]) {
   assert.ok(!html.includes('Satın alan mağaza'));
   assert.ok(!html.includes('Ödeme sonrası otomatik etkinleştirme'));

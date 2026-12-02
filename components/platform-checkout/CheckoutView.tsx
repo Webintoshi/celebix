@@ -97,7 +97,7 @@ function BillingForm({ order, attemptId }: { order: PublicCheckoutOrder; attempt
     </fieldset>
     <fieldset className="mt-5"><legend className="mb-3 text-xs font-medium text-[#4d5154]">Ödeme yöntemi</legend>
       <div className="flex items-start gap-3 rounded-lg border border-[#dedfdf] bg-[#fafaf9] p-3.5"><CreditCard size={21} strokeWidth={1.5} className="mt-0.5 shrink-0 text-[#ad5720]" aria-hidden="true" /><div><p className="text-xs font-medium text-[#383c3f]">Kredi veya banka kartı</p><p className="mt-1 text-[11px] leading-5 text-[#666c70]">Kart bilgilerinizi iyzico’nun güvenli ödeme sayfasında girersiniz.</p></div></div>
-      {order.kind === 'package' && (
+      {(order.kind === 'package' || isLicense) && (
         <div className="mt-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
           {/* Show the same three marks as the site footer and keep the strip readable on narrow screens. */}
           <span className="block aspect-[280/32] w-full max-w-[280px] overflow-hidden">

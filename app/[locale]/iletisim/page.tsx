@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import Navigation from "@/components/sections/Navigation";
 import Footer from "@/components/sections/Footer";
+import { businessAddress, businessPhone, businessPhoneLink } from "@/components/BusinessIdentity";
 
 const contactInfo = [
   {
@@ -28,14 +29,14 @@ const contactInfo = [
     icon: Phone,
     label: "Telefon",
     labelEn: "Phone",
-    value: "+90 530 209 96 28",
-    href: "tel:+905302099628",
+    value: businessPhone,
+    href: businessPhoneLink,
   },
   {
     icon: MapPin,
-    label: "Adres",
-    labelEn: "Address",
-    value: "Akyazı Mahallesi, Altınordu/Ordu",
+    label: "Firma adresi",
+    labelEn: "Business address",
+    value: businessAddress,
   },
   {
     icon: Clock,
