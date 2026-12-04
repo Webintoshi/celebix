@@ -24,6 +24,31 @@ const buyerFields = {attemptId,name:'Ayşe',surname:'Yılmaz',identityNumber:'10
 function request(path, fields, options = {}) {return new Request(`https://celebix.net${path}`,{method:'POST',headers:{'content-type':'application/x-www-form-urlencoded',origin:'https://celebix.net',...options.headers},body:typeof fields==='string'?fields:form(fields)});}
 function handlers(bridge) {return server.createCheckoutHttpHandlers({bridge,bridgeKey:key});}
 
+test('embedded payment can check completion without exposing the provider URL or restarting the order', async () => {
+ const session = server.deriveCheckoutSession(key, id, handoff);
+ const url = `https://celebix.net/checkout/saas/${id}/status`;
+ const cookie = `__Secure-celebix_platform_checkout=${session}`;
+ const statusRequest = () => new Request(url, {headers:{cookie, 'sec-fetch-site':'same-origin'}});
+ let state = 'pending';
+ let readCount = 0;
+ const {status} = handlers({read:async input => {
+  assert.deepEqual(input, {orderId:id, sessionDigest:hash(session)});
+  readCount++;
+  const paymentUrl = 'https://sandbox-cpp.iyzipay.com/?token=provider-token-123456789012345678901234';
+  return {order:state === 'pending' ? {...order, state, paymentUrl} : {...order, state}};
+ }});
+ const pending = await status(statusRequest(), id);
+ assert.equal(pending.status, 200);
+ assert.match(pending.headers.get('cache-control'), /no-store/);
+ assert.deepEqual(await pending.json(), {complete:false});
+ state = 'approved';
+ assert.deepEqual(await (await status(statusRequest(), id)).json(), {complete:true});
+ assert.equal((await status(new Request(url, {headers:{cookie, 'sec-fetch-site':'cross-site'}}), id)).status, 400);
+ assert.equal((await status(new Request(url), id)).status, 400);
+ assert.equal(readCount, 2);
+ assert.equal((await handlers({read:async()=>{throw Error('checkout_unavailable');}}).status(statusRequest(), id)).status, 503);
+});
+
 test('public order parser accepts each frozen one-time Toshi credit offer through the existing bridge',async()=>{
  for(const offer of creditOffers){
   const creditOrder={...order,...offer,kind:'toshi_credit',term:'once',title:'Toshi kredisi'};
@@ -128,6 +153,18 @@ test('pay derives buyer identity and trusted IP and redirects only to the verifi
  assert.equal(response.status,303);assert.equal(response.headers.get('location'),'https://sandbox-cpp.iyzipay.com/?token=provider-token-123456789012345678901234');
  assert.equal(payload.orderId,id);assert.equal(payload.sessionDigest,hash(session));assert.equal(payload.attemptId,attemptId);assert.equal(payload.buyer.id,id);assert.equal(payload.ip,'203.0.113.11');assert.equal(payload.buyer.identityNumber,'10000000146');assert.equal(payload.buyer.terms,undefined);
 });
+test('the card form for a Celebix package opens on the same checkout after payment is ready',async()=>{
+ const session=server.deriveCheckoutSession(key,id,handoff);
+ const paymentUrl='https://sandbox-cpp.iyzipay.com/?token=provider-token-123456789012345678901234';
+ let started;
+ const pay=handlers({read:async()=>({order}),start:async input=>{started=input;return{status:'ready',paymentUrl};}}).pay;
+ const response=await pay(request('/checkout/saas/'+id+'/pay',{...buyerFields,paymentDisplay:'embedded'},{headers:{cookie:'__Secure-celebix_platform_checkout='+session,'x-real-ip':'203.0.113.11'}}),id);
+ assert.equal(response.status,303);
+ assert.equal(response.headers.get('location'),'https://celebix.net/checkout/saas/'+id+'#card-payment');
+ assert.equal(started.attemptId,attemptId);
+ assert.equal(started.paymentDisplay,undefined);
+});
+
 test('mobile buyer autofill and commonly formatted phone numbers reach the same payment attempt',async()=>{
  const session=server.deriveCheckoutSession(key,id,handoff),headers={cookie:`__Secure-celebix_platform_checkout=${session}`,'cf-connecting-ip':'2001:db8::11'};
  const submitted={...buyerFields,name:'  Ayşe ',surname:' Yılmaz ',registrationAddress:' Örnek Mahallesi No: 10 ',city:' Ordu ',zipCode:' 52000 '};

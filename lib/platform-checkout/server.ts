@@ -75,6 +75,16 @@ export function verifiedIyzicoUrl(value: unknown): string {
   for (const name of Array.from(url.searchParams.keys())) if (name !== 'token' && name !== 'lang') invalid();
   return value as string;
 }
+export function usesEmbeddedIyzico(kind: PublicCheckoutOrder['kind']): boolean {
+  return kind === 'package' || kind === CELEBIX_SERVICE.kind;
+}
+
+export function embeddedIyzicoUrl(paymentUrl: string): string {
+  const url = new URL(verifiedIyzicoUrl(paymentUrl));
+  url.searchParams.set('iframe', 'true');
+  return url.href;
+}
+
 export function parsePublicOrder(value: unknown, expectedOrderId: string): PublicCheckoutOrder {
   uuid(expectedOrderId);
   const row = record(value, ['id', 'storeId', 'storeName', 'title', 'kind', 'offerId', 'term', 'netCents', 'vatCents', 'totalCents', 'currency', 'state', 'expiresAt'], ['returnUrl', 'paymentUrl']);
@@ -234,8 +244,9 @@ function buyerText(value: unknown, max: number, field: BuyerErrorCode): string {
   try { return text(normalized, max); } catch { throw new BuyerFieldError(field); }
 }
 
-export function parseBuyerForm(fields: Record<string, string>, orderId: string): { attemptId: string; buyer: CheckoutBuyer } {
-  const row = record(fields, ['attemptId', 'name', 'surname', 'identityNumber', 'email', 'gsmNumber', 'registrationAddress', 'city', 'country', 'terms'], ['zipCode']);
+export function parseBuyerForm(fields: Record<string, string>, orderId: string): { attemptId: string; buyer: CheckoutBuyer; embedded: boolean } {
+  const row = record(fields, ['attemptId', 'name', 'surname', 'identityNumber', 'email', 'gsmNumber', 'registrationAddress', 'city', 'country', 'terms'], ['zipCode', 'paymentDisplay']);
+  if (row.paymentDisplay !== undefined && row.paymentDisplay !== 'embedded') invalid();
   if (row.terms !== 'accepted') throw new BuyerFieldError('terms');
   const email = buyerText(row.email, 254, 'contact');
   if (!/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(email)) throw new BuyerFieldError('contact');
@@ -246,6 +257,7 @@ export function parseBuyerForm(fields: Record<string, string>, orderId: string):
   const zipCode = typeof row.zipCode === 'string' && !row.zipCode.trim() ? undefined : row.zipCode;
   return {
     attemptId: uuid(row.attemptId),
+    embedded: row.paymentDisplay === 'embedded',
     buyer: {
       id: uuid(orderId), email, gsmNumber, identityNumber,
       name: buyerText(row.name, 64, 'billing'),
@@ -273,9 +285,9 @@ export async function formFields(request: Request, maxBytes: number): Promise<Re
   }
   return result;
 }
-export function validRequest(request: Request, pathname: string): void {
+export function validRequest(request: Request, pathname: string, method: 'POST' | 'GET' = 'POST'): void {
   const url = new URL(request.url);
-  if (request.method !== 'POST' || url.pathname !== pathname || url.search || url.hash || url.username || url.password) invalid();
+  if (request.method !== method || url.pathname !== pathname || url.search || url.hash || url.username || url.password) invalid();
   const host = request.headers.get('host'), forwardedHost = request.headers.get('x-forwarded-host'), forwardedProto = request.headers.get('x-forwarded-proto');
   if (host !== null && host !== 'celebix.net' || forwardedHost !== null && forwardedHost !== 'celebix.net' || forwardedProto !== null && forwardedProto !== 'https') invalid();
   // These headers establish routing only. Handoff/session/bridge checks still authorize the action.
@@ -360,10 +372,31 @@ export function createCheckoutHttpHandlers(deps: { bridge: CommerceBridge; bridg
         return redirectTo(`/checkout/saas/${orderId}?error=${field}#billing-heading`);
       }
       try {
-        const result = await deps.bridge.start({ orderId, sessionDigest: digest(session), ...selected, ip });
-        if (result.status === 'ready') return new Response(null, { status: 303, headers: { ...PRIVATE_HEADERS, location: verifiedIyzicoUrl(result.paymentUrl) } });
+        const { attemptId, buyer, embedded } = selected;
+        const inline = embedded && usesEmbeddedIyzico((await loadCheckoutOrder(orderId, session, deps.bridge)).kind);
+        const result = await deps.bridge.start({ orderId, sessionDigest: digest(session), attemptId, buyer, ip });
+        if (result.status === 'ready') {
+          const paymentUrl = verifiedIyzicoUrl(result.paymentUrl);
+          if (inline) return redirectTo(`/checkout/saas/${orderId}#card-payment`);
+          return new Response(null, { status: 303, headers: { ...PRIVATE_HEADERS, location: paymentUrl } });
+        }
       } catch { /* An uncertain initialize must never be replayed here. Read this exact order. */ }
       return redirectTo(`/checkout/saas/${orderId}/result`);
+    },
+    async status(request: Request, orderId: string): Promise<Response> {
+      let session: string;
+      try {
+        uuid(orderId); validRequest(request, `/checkout/saas/${orderId}/status`, 'GET');
+        const fetchSite = request.headers.get('sec-fetch-site');
+        if (fetchSite !== null && fetchSite !== 'same-origin') invalid();
+        session = readCheckoutSession(request.headers.get('cookie'));
+      } catch { return failure(); }
+      try {
+        const { kind, state } = await loadCheckoutOrder(orderId, session, deps.bridge);
+        if (!usesEmbeddedIyzico(kind)) return failure();
+        const complete = state === 'approved' || state === 'failed' || state === 'review';
+        return Response.json({ complete }, { headers: PRIVATE_HEADERS });
+      } catch { return failure(503); }
     },
     async callback(request: Request, attemptId: string): Promise<Response> {
       let token: string;

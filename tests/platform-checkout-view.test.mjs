@@ -6,6 +6,7 @@ import vm from 'node:vm';
 
 const require=createRequire(import.meta.url);
 const analytics=await import('../lib/platform-checkout/analytics.ts').catch(()=>({}));
+const checkoutServer=await import('../lib/platform-checkout/server.ts');
 const id='8fa9f2b4-3bd4-4ed2-84c5-311747e922d7';
 const attemptId='b77a7eb5-bd97-4d2f-879b-7b9131163396';
 const order={id,storeId:'e264235b-5c30-4b30-8c0d-2b229f336466',storeName:'Örnek mağaza',title:'Başlangıç',kind:'package',offerId:'00000000-0000-4000-8000-000000000008',term:'annual',netCents:2587000,vatCents:517400,totalCents:3104400,currency:'TRY',state:'created',expiresAt:'2026-10-27T08:00:00Z'};
@@ -14,7 +15,12 @@ function render(props,exportName='CheckoutView'){
  const load=path=>{
   const output=ts.transpileModule(readFileSync(path,'utf8'),{compilerOptions:{jsx:ts.JsxEmit.ReactJSX,module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;
   const localRequire=createRequire(path),compiled={exports:{}};
-  new Function('require','module','exports',output)(name=>['./CheckoutProductVisual','./CheckoutBillingForm'].includes(name)?load(new URL(name+'.tsx',path)):localRequire(name),compiled,compiled.exports);
+  new Function('require','module','exports',output)(name=>{
+   if (name==='@/lib/platform-checkout/server') return checkoutServer;
+   if (name==='next/navigation') return {useRouter:()=>({refresh(){}})};
+   if (['./CheckoutProductVisual','./CheckoutBillingForm','./EmbeddedCardPayment'].includes(name)) return load(new URL(name+'.tsx',path));
+   return localRequire(name);
+  },compiled,compiled.exports);
   return compiled.exports;
  };
  return renderToStaticMarkup(React.createElement(load(new URL('../components/platform-checkout/CheckoutView.tsx',import.meta.url))[exportName],props));
@@ -35,7 +41,7 @@ test('premium checkout keeps one split shell with product summary before the com
  assert.match(html,/<img(?=[^>]*src="\/payments\/plans\/celebix-starter-v1.webp")(?=[^>]*width="960")(?=[^>]*height="640")(?=[^>]*class="[^"]*object-contain)/);
  assert.ok(!html.includes('>01</span>'));assert.ok(!html.includes('>02</span>'));assert.ok(!html.includes('>03</span>'));
  for(const name of ['cardNumber','cardHolder','expiry','cvv','saveCard'])assert.ok(!html.includes(`name="${name}"`));
- assert.ok(html.includes('Kart bilgilerinizi iyzico’nun güvenli ödeme sayfasında girersiniz.'));
+ assert.ok(html.includes('Kart bilgilerinizi bir sonraki adımda iyzico’nun güvenli formuna girin.'));
 });
 test('package billing shows the accepted cards and links to the payment security policy',()=>{
  const html=render({order,attemptId});
@@ -74,7 +80,7 @@ test('billing restyling preserves native validation and all required identity fi
  assert.ok(input('email').includes('type="email"'));assert.ok(input('gsmNumber').includes('type="tel"'));
  assert.ok(input('identityNumber').includes('pattern="[1-9][0-9]{10}"'));assert.ok(input('identityNumber').includes('minLength="11"'));assert.ok(input('identityNumber').includes('maxLength="11"'));assert.ok(input('identityNumber').includes('aria-describedby="identity-help"'));
  assert.ok(form.includes('id="identity-help"'));assert.ok(input('country').includes('value="Türkiye"'));
- assert.equal((form.match(/type="hidden"/g)||[]).length,1);assert.equal((form.match(/type="submit"/g)||[]).length,1);
+ assert.equal((form.match(/type="hidden"/g)||[]).length,2);assert.ok(input('paymentDisplay').includes('value="embedded"'));assert.equal((form.match(/type="submit"/g)||[]).length,1);
  assert.ok(!/novalidate|formnovalidate|onsubmit|onclick/i.test(form));assert.ok(!html.includes('<script'));
 });
 test('VAT-inclusive product prices lead checkout while the frozen net and VAT breakdown stays explicit',()=>{
@@ -185,6 +191,21 @@ test('results expose explicit approved/pending/failed/review states without star
  }
  const expired=render({order,attemptId,expired:true});assert.ok(!expired.includes('<form'));assert.ok(expired.includes('süresi doldu'));
 });
+test('ready Celebix payments show the verified iyzico frame and keep the result link on Celebix',()=>{
+ const paymentUrl='https://sandbox-cpp.iyzipay.com/?token=provider-token-123456789012345678901234';
+ const pending={...order,state:'pending',paymentUrl};
+ const html=render({order:pending});
+ assert.match(html,/<iframe[^>]*title="iyzico güvenli kart ödeme formu"[^>]*referrerpolicy="no-referrer"/i);
+ assert.ok(html.includes('id="card-payment"'));
+ assert.ok(html.includes(paymentUrl+'&amp;iframe=true'));
+ const status=render({order:pending,result:true});
+ assert.doesNotMatch(status,/<iframe/);
+ assert.ok(status.includes('href="/checkout/saas/'+id+'#card-payment"'));
+ const credit={...pending,kind:'toshi_credit',offerId:'toshi-500',term:'once'};
+ assert.doesNotMatch(render({order:credit}),/<iframe|iframe=true/);
+ assert.ok(render({order:credit}).includes(paymentUrl));
+});
+
 test('only a verified failure offers an explicit fresh form retry while pending remains closed',()=>{
  const failed=render({order:{...order,state:'failed'},attemptId});
  assert.ok(failed.includes('<form'));assert.ok(failed.includes(`name="attemptId" value="${attemptId}"`));

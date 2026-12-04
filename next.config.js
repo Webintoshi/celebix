@@ -16,7 +16,9 @@ const nextConfig = {
           { key: 'Referrer-Policy', value: source.startsWith('/checkout/') ? 'same-origin' : 'no-referrer' },
           { key: 'X-Robots-Tag', value: 'noindex, nofollow, noarchive' },
           { key: 'X-Content-Type-Options', value: 'nosniff' },
-          { key: 'Content-Security-Policy', value: "frame-ancestors 'none'; form-action 'self' https://cpp.iyzipay.com https://sandbox-cpp.iyzipay.com; base-uri 'none'; object-src 'none'" },
+          { key: 'Content-Security-Policy', value: "frame-ancestors 'none'; " +
+            (source.startsWith('/checkout/') ? "frame-src 'self' https://cpp.iyzipay.com https://sandbox-cpp.iyzipay.com; " : '') +
+            "form-action 'self' https://cpp.iyzipay.com https://sandbox-cpp.iyzipay.com; base-uri 'none'; object-src 'none'" },
         ],
       })),
       {

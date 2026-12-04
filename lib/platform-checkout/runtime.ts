@@ -2,11 +2,12 @@ import 'server-only';
 import { bridgeKeyFromEnvironment, createCheckoutHttpHandlers, createCommerceBridge } from './server';
 
 export function checkoutBridge() { return createCommerceBridge(process.env); }
-export async function handleCheckoutRequest(action: 'handoff' | 'pay' | 'callback' | 'webhook', request: Request, id?: string): Promise<Response> {
+export async function handleCheckoutRequest(action: 'handoff' | 'pay' | 'status' | 'callback' | 'webhook', request: Request, id?: string): Promise<Response> {
   try {
     const handlers = createCheckoutHttpHandlers({ bridge: checkoutBridge(), bridgeKey: bridgeKeyFromEnvironment(process.env) });
     if (action === 'handoff') return handlers.handoff(request);
     if (action === 'pay') return handlers.pay(request, id ?? '');
+    if (action === 'status') return handlers.status(request, id ?? '');
     if (action === 'webhook') return handlers.webhook(request);
     return handlers.callback(request, id ?? '');
   } catch {
